@@ -1,183 +1,323 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>PinZone · human aim</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PinZone Cheat</title>
 <style>
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  body{margin:0;background:#12141a;color:#e8eaef;font:14px/1.45 system-ui,sans-serif;padding:14px}
-  h1{font-size:17px;margin:0 0 4px}
-  .muted{color:#8b93a7;font-size:12px;margin:0 0 12px}
-  .card{background:#1b1f27;border:1px solid #262b36;border-radius:12px;padding:12px;margin-bottom:12px}
-  .row{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:8px 0}
-  button{flex:1;padding:11px;border:0;border-radius:9px;background:#2f6feb;color:#fff;font-size:14px}
-  button.alt{background:#2a2f3a}
-  button:disabled{opacity:.45}
-  input[type=range]{width:130px;accent-color:#2f6feb}
-  label{font-size:13px;color:#c6ccda}
-  pre{margin:0;font:11px/1.5 monospace;color:#7de08a;max-height:130px;overflow:auto;white-space:pre-wrap}
-  .ok{color:#7de08a}.warn{color:#ffb454}
-  #status{font-size:13px}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;
+font-family:-apple-system,system-ui,"Segoe UI",Rubik,sans-serif}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden}
+#esp{position:fixed;inset:0;z-index:10;pointer-events:none;touch-action:none}
+
+/* ЛОГО-КНОПКА */
+#logo{position:fixed;z-index:30;left:auto;right:14px;top:60%;width:54px;height:54px;
+border-radius:50%;background:linear-gradient(145deg,#2bd46a,#0d5c2e);color:#eafff0;
+display:flex;align-items:center;justify-content:center;font-weight:900;font-size:17px;
+letter-spacing:.5px;box-shadow:0 6px 20px rgba(0,0,0,.55),inset 0 0 0 2px rgba(255,255,255,.15);
+user-select:none;touch-action:none}
+#logo::after{content:'';position:absolute;inset:-5px;border-radius:50%;
+border:1px solid rgba(43,212,106,.5);animation:pl 2s infinite}
+@keyframes pl{0%{transform:scale(1);opacity:.75}70%{transform:scale(1.28);opacity:0}100%{opacity:0}}
+#logo.act{box-shadow:0 0 0 3px rgba(43,212,106,.4),0 6px 22px rgba(0,0,0,.6)}
+
+/* ПАНЕЛЬ */
+#panel{position:fixed;z-index:40;width:296px;max-width:88vw;max-height:72vh;
+background:rgba(12,16,22,.96);backdrop-filter:blur(10px);border:1px solid #1f2a37;
+border-radius:16px;overflow:hidden;display:flex;flex-direction:column;color:#dbe7f3;
+box-shadow:0 18px 46px rgba(0,0,0,.7);transform:scale(.86);opacity:0;
+pointer-events:none;transition:.16s ease;transform-origin:right center}
+#panel.on{transform:scale(1);opacity:1;pointer-events:auto}
+#phead{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;
+background:linear-gradient(90deg,#0f2b1b,#111a24);border-bottom:1px solid #1f2a37}
+#phead b{font-size:13px;color:#2bd46a;letter-spacing:1px}
+#x{width:26px;height:26px;border-radius:8px;background:#1a2532;color:#8fa6bd;
+display:flex;align-items:center;justify-content:center;font-size:14px}
+#pbody{overflow-y:auto;padding:8px 10px 14px}
+#pbody::-webkit-scrollbar{width:4px}
+#pbody::-webkit-scrollbar-thumb{background:#2a3a4c;border-radius:4px}
+
+/* СЕКЦИИ */
+.sec{margin-bottom:8px;border-radius:12px;background:#0e151d;border:1px solid #17212c;
+overflow:hidden}
+.sh{display:flex;align-items:center;gap:10px;padding:11px 12px;font-size:13px;
+font-weight:600;color:#c9dced}
+.sh .ic{width:20px;text-align:center;font-size:14px;opacity:.85}
+.sh .nm{flex:1}
+.sh .chv{font-size:9px;color:#5f7d99;transition:.15s}
+.sec.open .sh .chv{transform:rotate(90deg)}
+.sb{display:none;padding:0 12px 10px}
+.sec.open .sb{display:block}
+
+/* СТРОКИ */
+.r{display:flex;align-items:center;justify-content:space-between;gap:10px;
+padding:9px 0;font-size:12.5px;color:#a8bccf;border-top:1px solid #14202b}
+.r:first-child{border-top:none}
+.sw{width:42px;height:23px;border-radius:12px;background:#22303f;position:relative;
+flex:0 0 auto;transition:.15s}
+.sw.on{background:#1f9d55}
+.sw i{position:absolute;top:2.5px;left:2.5px;width:18px;height:18px;border-radius:50%;
+background:#fff;transition:.15s}
+.sw.on i{left:21.5px}
+.sl{padding:8px 0;font-size:12.5px;color:#a8bccf;border-top:1px solid #14202b}
+.sl .top{display:flex;justify-content:space-between}
+.sl .top .v{color:#2bd46a;font-weight:600}
+input[type=range]{-webkit-appearance:none;width:100%;height:4px;border-radius:3px;
+background:#22303f;outline:none;margin-top:9px}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;
+border-radius:50%;background:#2bd46a;box-shadow:0 0 8px rgba(43,212,106,.55)}
 </style>
 </head>
 <body>
-
-<h1>Аим для PinZone — humanized</h1>
-<p class="muted">Мягкое наведение с задержкой реакции и дрожанием. Выглядит как игрок, а не как бот.</p>
-
-<div class="card" id="perm">
-  <div class="row"><label>Поверх других приложений</label><span id="ov" class="warn">не проверено</span></div>
-  <div class="row"><label>Поиск других приложений</label><span id="pq" class="warn">не проверено</span></div>
-  <div class="row"><button id="askOv">Запросить поверх</button><button id="askPkgs" class="alt">Найти приложения</button></div>
-  <div class="row"><label>Установленные приложения</label></div>
-  <pre id="apps">—</pre>
-</div>
-
-<div class="card">
-  <div class="row"><label>Радиус FOV, px</label><input id="fov" type="range" min="40" max="320" value="150"><b id="fovV">150</b></div>
-  <div class="row"><label>Сглаживание</label><input id="sm" type="range" min="1" max="10" value="6"><b id="smV">6</b></div>
-  <div class="row"><label>Задержка реакции, мс</label><input id="rt" type="range" min="40" max="320" value="140"><b id="rtV">140</b></div>
-  <div class="row"><label>Дрожание</label><input id="jit" type="range" min="0" max="100" value="35"><b id="jitV">35</b></div>
-  <div class="row"><label>Частота коррекций/сек</label><input id="hz" type="range" min="5" max="60" value="20"><b id="hzV">20</b></div>
-  <div class="row"><label>Макс. ускорение, %</label><input id="cap" type="range" min="10" max="100" value="45"><b id="capV">45</b></div>
-</div>
-
-<div class="card">
-  <div class="row"><span id="status" class="warn">ожидание</span></div>
-  <div class="row"><button id="go">Запустить</button><button id="stop" class="alt">Стоп</button></div>
-  <pre id="log"></pre>
+<canvas id="esp"></canvas>
+<div id="logo">PZ</div>
+<div id="panel">
+  <div id="phead"><b>PINZONE CHEAT</b><div id="x">✕</div></div>
+  <div id="pbody"></div>
 </div>
 
 <script>
-/* ---------- мост в Android ---------- */
-const B = window.Android || null;
+/* ================= СХЕМА МЕНЮ ================= */
+const SCHEMA=[
+ {id:'aim',ic:'🎯',nm:'AIM / АВТО-СТРЕЛЬБА',items:[
+   {k:'on',        t:'Включить аим',       ty:'t'},
+   {k:'strength',  t:'Сила наводки',       ty:'s',min:0,max:100},
+   {k:'smooth',    t:'Плавность (human)',  ty:'s',min:0,max:100},
+   {k:'fov',       t:'FOV прицела',        ty:'s',min:40,max:400,step:10},
+   {k:'rcs',       t:'Откат (RCS)',        ty:'s',min:0,max:100},
+   {k:'head',      t:'Целиться в голову',  ty:'t'},
+   {k:'shoot',     t:'Авто-стрельба',      ty:'t'},
+   {k:'delay',     t:'Задержка выстрела',  ty:'s',min:30,max:600,step:10}
+ ]},
+ {id:'wh',ic:'👁',nm:'WALLHACK (ЛЮДИ)',items:[
+   {k:'on',    t:'Включить ESP',   ty:'t'},
+   {k:'box',   t:'Бокс',           ty:'t'},
+   {k:'name',  t:'Ник',            ty:'t'},
+   {k:'dist',  t:'Дистанция',      ty:'t'},
+   {k:'line',  t:'Линия к цели',   ty:'t'},
+   {k:'maxD',  t:'Макс. дистанция',ty:'s',min:20,max:300,step:10}
+ ]},
+ {id:'base',ic:'🏠',nm:'ПРОСВЕТКА БАЗ',items:[
+   {k:'on',      t:'Включить просветку', ty:'t'},
+   {k:'cupboard',t:'Шкафы',              ty:'t'},
+   {k:'crate',   t:'Ящики',              ty:'t'},
+   {k:'loot',    t:'Лут',                ty:'t'},
+   {k:'turret',  t:'Турели',             ty:'t'},
+   {k:'xray',    t:'X-Ray сквозь стены', ty:'t'},
+   {k:'opacity', t:'Прозрачность',       ty:'s',min:10,max:100}
+ ]},
+ {id:'misc',ic:'⚙',nm:'РАЗНОЕ',items:[
+   {k:'on',  t:'Показывать HUD', ty:'t'},
+   {k:'fps', t:'FPS',            ty:'t'},
+   {k:'ping',t:'Пинг',           ty:'t'},
+   {k:'taps',t:'Маркер тапов',   ty:'t'}
+ ]}
+];
 
-/* ---------- настройки ---------- */
-const S = { fov:150, sm:6, rt:140, jit:35, hz:20, cap:45 };
-['fov','sm','rt','jit','hz','cap'].forEach(k=>{
-  const el = document.getElementById(k);
-  el.oninput = () => { S[k] = +el.value; document.getElementById(k+'V').textContent = el.value; };
+/* ================= КОНФИГ ================= */
+const DEF={
+ aim:{on:false,strength:55,smooth:70,fov:180,rcs:40,head:true,shoot:false,delay:120},
+ wh:{on:false,box:true,name:true,dist:true,line:false,maxD:120},
+ base:{on:false,cupboard:true,crate:true,loot:true,turret:true,xray:false,opacity:70},
+ misc:{on:true,fps:true,ping:false,taps:true}
+};
+let CFG=JSON.parse(localStorage.getItem('pzcfg')||'null')||JSON.parse(JSON.stringify(DEF));
+function save(){localStorage.setItem('pzcfg',JSON.stringify(CFG))}
+
+/* ================= МЕНЮ ================= */
+const logo=document.getElementById('logo'),
+      panel=document.getElementById('panel'),
+      pbody=document.getElementById('pbody');
+
+function build(){
+  pbody.innerHTML='';
+  SCHEMA.forEach(sec=>{
+    const c=CFG[sec.id];
+    const box=document.createElement('div');
+    box.className='sec'+(sec.id==='aim'?' open':'');
+    const head=document.createElement('div');
+    head.className='sh';
+    head.innerHTML='<div class="ic">'+sec.ic+'</div><div class="nm">'+sec.nm+
+      '</div><div class="sw '+(c.on?'on':'')+'"><i></i></div><div class="chv">▶</div>';
+    head.querySelector('.sw').onclick=e=>{
+      e.stopPropagation();
+      c.on=!c.on;
+      head.querySelector('.sw').classList.toggle('on',c.on);
+      save();
+    };
+    head.onclick=()=>box.classList.toggle('open');
+    box.appendChild(head);
+
+    const bd=document.createElement('div');
+    bd.className='sb';
+
+    sec.items.forEach(it=>{
+      if(it.ty==='t'){        const r=document.createElement('div');r.className='r';
+        r.innerHTML='<span>'+it.t+'</span><div class="sw '+(c[it.k]?'on':'')+'"><i></i></div>';
+        r.querySelector('.sw').onclick=()=>{
+          c[it.k]=!c[it.k];
+          r.querySelector('.sw').classList.toggle('on',c[it.k]);
+          save();
+        };
+        bd.appendChild(r);
+      }else{
+        const st=it.step||1;
+        const d=document.createElement('div');d.className='sl';
+        d.innerHTML='<div class="top"><span>'+it.t+'</span><span class="v">'+c[it.k]+'</span></div>';
+        const inp=document.createElement('input');
+        inp.type='range';inp.min=it.min;inp.max=it.max;inp.step=st;inp.value=c[it.k];
+        inp.oninput=()=>{c[it.k]=+inp.value;d.querySelector('.v').textContent=inp.value;save()};
+        d.appendChild(inp);
+        bd.appendChild(d);
+      }
+    });
+
+    box.appendChild(bd);
+    pbody.appendChild(box);
+  });
+}
+build();
+
+/* ================= ЛОГО: ТАСКАНИЕ + ТАП ================= */
+let drag=false,moved=false,sx=0,sy=0,ox=0,oy=0;
+logo.addEventListener('pointerdown',e=>{
+  drag=true;moved=false;
+  const r=logo.getBoundingClientRect();
+  sx=e.clientX;sy=e.clientY;ox=r.left;oy=r.top;
+  logo.setPointerCapture(e.pointerId);
 });
+logo.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const dx=e.clientX-sx,dy=e.clientY-sy;
+  if(Math.hypot(dx,dy)>6)moved=true;
+  if(!moved)return;
+  logo.style.left=Math.max(0,Math.min(innerWidth-54,ox+dx))+'px';
+  logo.style.top =Math.max(0,Math.min(innerHeight-54,oy+dy))+'px';
+  logo.style.right='auto';
+});
+logo.addEventListener('pointerup',e=>{
+  drag=false;
+  if(!moved)toggle();
+});
+function toggle(){
+  const on=panel.classList.toggle('on');
+  logo.classList.toggle('act',on);
+  if(on)place();
+}
+document.getElementById('x').onclick=()=>{panel.classList.remove('on');logo.classList.remove('act')};
 
-/* ---------- лог ---------- */
-function log(s){
-  const p = document.getElementById('log');
-  p.textContent = s + '\n' + p.textContent.split('\n').slice(0,40).join('\n');
+function place(){
+  const r=logo.getBoundingClientRect();
+  const pw=panel.offsetWidth||296, ph=panel.offsetHeight||400;
+  let left=r.left-pw-12;
+  if(left<8)left=r.right+12;
+  if(left+pw>innerWidth-8)left=innerWidth-pw-8;
+  let top=r.top;
+  if(top+ph>innerHeight-8)top=innerHeight-ph-8;
+  if(top<8)top=8;
+  panel.style.left=left+'px';
+  panel.style.top=top+'px';
 }
 
-/* ---------- разрешения ---------- */
-function paint(id, ok, text){
-  const e = document.getElementById(id);
-  e.className = ok ? 'ok' : 'warn';
-  e.textContent = text;
-}document.getElementById('askOv').onclick = () => {
-  if(!B) return paint('ov', false, 'нет моста (WebView)');
-  paint('ov', B.isOverlayGranted(), B.isOverlayGranted() ? 'выдано' : 'не выдано');
-  if(!B.isOverlayGranted()) B.requestOverlay();
-};
-document.getElementById('askPkgs').onclick = () => {
-  if(!B){ document.getElementById('apps').textContent = 'нет моста: Android.listApps() недоступен'; return; }
-  const list = B.listApps() || [];
-  document.getElementById('apps').textContent = list.length ? list.slice(0,60).join('\n') : 'пусто — нет QUERY_ALL_PACKAGES';
-  paint('pq', list.length > 0, list.length ? list.length + ' найдено' : 'не выдано');
-};
+/* ================= CANVAS ================= */
+const cv=document.getElementById('esp'),cx=cv.getContext('2d');
+function resize(){cv.width=innerWidth;cv.height=innerHeight}
+addEventListener('resize',resize);resize();
 
-/* ================= ХУМАНИЗАЦИЯ ================= */
-const rnd = (a,b) => a + Math.random()*(b-a);
+/* точки целей: заполняются твоим сканом/маркерами */
+let enemies=[];   // {x,y,r,visible,name,d}
+let markers=[];   // {kind:'cupboard',x,y,w,h,label}
 
-// реакция игрока: 40..220 мс, иногда «затупил» дольше
-function reaction(){
-  if(Math.random() < 0.12) return rnd(220, 420);
-  return S.rt * rnd(0.7, 1.35);
-}
+let cur={x:innerWidth/2,y:innerHeight/2},lastFire=0;
 
-// кривая ускорения: быстро в начале, мягко доводка в конце
-function ease(t){ return t < 0.5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2)/2; }
-
-// человек не целится в пиксель: смещение вокруг цели + микропромах
-function humanOffset(){
-  const a = rnd(0, Math.PI*2), r = rnd(0, S.fov*0.14);
-  return { x: Math.cos(a)*r, y: Math.sin(a)*r + rnd(-6, 14) };
-}
-
-// дрожание руки — затухает по мере приближения
-function tremor(t){
-  const k = S.jit/100 * (1 - t) * 4;
-  return { x: Math.sin(performance.now()/170)*k, y: Math.cos(performance.now()/210)*k };
-}
-
-class Aim {
-  constructor(){ this.t = null; this.p = null; this.held = 0; this.next = 0; }
-
-  // выбор цели: ближе к центру + приоритет «опаснее»
-  pick(cands){
-    let best = null, bs = 1e9;
-    for(const c of cands){
-      const s = c.d + c.threat * 40;
-      if(s < bs){ bs = s; best = c; }
-    }
-    return best;
+function pick(){
+  let best=null,bd=1e9;
+  for(const e of enemies){
+    const d=Math.hypot(e.x-cur.x,e.y-cur.y);
+    if(d>CFG.aim.fov)continue;
+    if(d<bd){bd=d;best=e}
   }
+  return best;
+}
 
-  // одно обновление: мягко тянет кривую, а не телепортирует
-  step(cands){
-    if(!cands || !cands.length){ this.t = null; return; }
-    const now = performance.now();
-    if(now < this.next) return;
-    this.next = now + 1000 / S.hz;
-
-    if(this.t !== cands[0].id){
-      if(!this.t){ this.t = cands[0].id; this.p = 0; this.delay = reaction(); }
-      else { this.t = cands[0].id; this.p = 0; }
-      return;
+function aimLoop(){
+  if(!CFG.aim.on)return;
+  const t=pick();
+  if(t){
+    const s=(1-CFG.aim.smooth/100)*0.75+0.05;
+    cur.x+=(t.x-cur.x)*s*(CFG.aim.strength/100+.15);
+    cur.y+=(t.y-cur.y)*s*(CFG.aim.strength/100+.15);
+    if(CFG.aim.shoot&&Date.now()-lastFire>CFG.aim.delay){
+      lastFire=Date.now();
+      cv.dispatchEvent(new PointerEvent('pointerdown',
+        {clientX:cur.x,clientY:cur.y,bubbles:true,pointerId:99}));
     }
-    if(now - (this.started||0) < this.delay){ this.started = now; return; }
-
-    const c = this.pick(cands);
-    this.p = Math.min(1, this.p + 0.06 + S.sm*0.012);
-    const e = ease(this.p);
-
-    const off = humanOffset(), tr = tremor(e);
-    const tx = c.x + off.x + tr.x;
-    const ty = c.y + off.y + tr.y;
-
-    // ограничение скорости: рывок не больше cap % пути за кадр
-    const dx = tx - c.sx, dy = ty - c.sy;
-    const dist = Math.hypot(dx, dy) || 1;
-    const maxv = dist * (S.cap/100);
-    const vx = Math.max(-maxv, Math.min(maxv, dx * e * 0.35));
-    const vy = Math.max(-maxv, Math.min(maxv, dy * e * 0.35));
-
-    B && B.tap(Math.round(c.sx + vx), Math.round(c.sy + vy));
-    log(`→ id ${c.id} d=${Math.round(c.d)} p=${(this.p*100)|0}% v=${vx.toFixed(1)},${vy.toFixed(1)}`);
-
-    if(this.p >= 1){ this.held++; if(this.held > 6){ this.t = null; this.held = 0; } }
   }
 }
 
-const aim = new Aim();
-let loop = null;
+function draw(){
+  cx.clearRect(0,0,cv.width,cv.height);
 
-/* источник целей: сюда подключается реальный детект (скриншот/оверлей) */
-function targets(){
-  const w = innerWidth, h = innerHeight;
-  const c = { id: Math.floor(performance.now()/3000), x: w*0.6, y: h*0.45, sx: w*0.5, sy: h*0.5, d: 80, threat: 1 };
-  return [c];
+  if(CFG.wh.on){
+    for(const e of enemies){
+      const w=(e.r||14)*4,h=(e.r||14)*6;
+      if(CFG.wh.box){        cx.strokeStyle=e.visible?'#ff3b3b':'#ffb300';
+        cx.lineWidth=2;
+        cx.strokeRect(e.x-w/2,e.y-h/2,w,h);
+      }
+      if(CFG.wh.name){
+        cx.fillStyle='#fff';cx.font='11px sans-serif';cx.textAlign='center';
+        cx.fillText(e.name||'player',e.x,e.y-h/2-5);
+      }
+      if(CFG.wh.dist){
+        cx.fillStyle='#9f9';
+        cx.fillText(Math.round(e.d||0)+'m',e.x,e.y+h/2+13);
+      }
+      if(CFG.wh.line){
+        cx.strokeStyle='rgba(43,212,106,.55)';cx.lineWidth=1;
+        cx.beginPath();cx.moveTo(cv.width/2,cv.height);cx.lineTo(e.x,e.y);cx.stroke();
+      }
+    }
+  }
+
+  if(CFG.base.on){
+    const col={cupboard:'#38bdf8',crate:'#a78bfa',loot:'#fde047',turret:'#f87171'};
+    cx.globalAlpha=CFG.base.opacity/100;
+    for(const m of markers){
+      if(!CFG.base[m.kind])continue;
+      cx.strokeStyle=col[m.kind]||'#fff';
+      cx.lineWidth=2;
+      cx.strokeRect(m.x,m.y,m.w,m.h);
+      cx.fillStyle=col[m.kind]||'#fff';
+      cx.font='10px sans-serif';cx.textAlign='center';
+      cx.fillText(m.label||m.kind,m.x+m.w/2,m.y-4);
+    }
+    cx.globalAlpha=1;
+  }
+
+  if(CFG.aim.on){
+    cx.strokeStyle='rgba(43,212,106,.5)';cx.lineWidth=1.2;
+    cx.beginPath();cx.arc(cur.x,cur.y,CFG.aim.fov/2,0,6.283);cx.stroke();
+    cx.strokeStyle='#2bd46a';cx.lineWidth=1.6;
+    cx.beginPath();
+    cx.moveTo(cur.x-11,cur.y);cx.lineTo(cur.x+11,cur.y);
+    cx.moveTo(cur.x,cur.y-11);cx.lineTo(cur.x,cur.y+11);
+    cx.stroke();
+  }
+
+  if(CFG.misc.on&&CFG.misc.fps){
+    cx.fillStyle='#2bd46a';cx.font='12px monospace';cx.textAlign='left';
+    cx.fillText('FPS '+fps,10,22);
+  }
 }
 
-document.getElementById('go').onclick = () => {
-  if(loop) return;  document.getElementById('status').className = 'ok';
-  document.getElementById('status').textContent = 'работает · FOV ' + S.fov;
-  loop = setInterval(() => aim.step(targets().filter(c => c.d <= S.fov)), 1000/S.hz);
-  log('запущен: реакция ' + S.rt + 'мс, сглаживание ' + S.sm);
-};
-document.getElementById('stop').onclick = () => {
-  clearInterval(loop); loop = null; aim.t = null;
-  document.getElementById('status').className = 'warn';
-  document.getElementById('status').textContent = 'остановлен';
-  log('остановлен');
-};
+let fps=0,fr=0,t0=Date.now();
+function loop(){
+  fr++;const n=Date.now();
+  if(n-t0>500){fps=fr*2;fr=0;t0=n}
+  aimLoop();draw();
+  requestAnimationFrame(loop);
+}
+loop();
 </script>
 </body>
 </html>
