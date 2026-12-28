@@ -3,7 +3,7 @@ name: Build Kruto APK
 on:
   push:
     branches: [ "main", "master" ]
-  workflow_dispatch: # Позволяет запускать сборку вручную из вкладки Actions
+  workflow_dispatch:
 
 jobs:
   build:
@@ -19,19 +19,28 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Выдача прав на запуск Gradle
-        run: chmod +x ./gradlew
-
-      - name: Сборка Debug APK
-        run: ./gradlew assembleDebug
-
-      - name: Переименование файла в kruto.apk
+      - name: Поиск проекта и сборка APK
         run: |
-          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          mv "$APK_PATH" app/build/outputs/apk/debug/kruto.apk
+          GRADLEW_PATH=$(find . -maxdepth 3 -name "gradlew" | head -n 1)
+          if [ -z "$GRADLEW_PATH" ]; then
+            echo "ОШИБКА: Файл gradlew не найден в репозитории!"
+            ls -la
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$GRADLEW_PATH")
+          echo "Найдена папка проекта: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
+          chmod +x ./gradlew
+          ./gradlew assembleDebug
+
+      - name: Подготовка kruto.apk
+        run: |
+          APK_PATH=$(find . -name "*.apk" | head -n 1)
+          mkdir -p output
+          cp "$APK_PATH" output/kruto.apk
 
       - name: Загрузка готового APK
         uses: actions/upload-artifact@v4
         with:
           name: kruto-apk
-          path: app/build/outputs/apk/debug/kruto.apk
+          path: output/kruto.apk
