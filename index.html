@@ -25,6 +25,14 @@ user-select:none;touch-action:none}
 border:1px solid rgba(43,212,106,.5);animation:pl 2s infinite}
 @keyframes pl{0%{transform:scale(1);opacity:.75}70%{transform:scale(1.28);opacity:0}100%{opacity:0}}
 #logo.act{box-shadow:0 0 0 3px rgba(43,212,106,.4),0 6px 22px rgba(0,0,0,.6)}
+#overlay-control{position:fixed;z-index:60;top:12px;left:50%;transform:translateX(-50%);
+display:flex;flex-direction:column;gap:4px;width:min(290px,calc(100vw - 24px))}
+#overlay-control button{padding:10px 12px;border:1px solid rgba(255,255,255,.16);
+border-radius:10px;background:#1f9d55;color:#fff;font-size:13px;font-weight:700;
+box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#overlay-control button.active{background:#243443}
+#overlay-status{color:#dbe7f3;font-size:10px;text-align:center;
+text-shadow:0 1px 3px #000}
 
 /* ПАНЕЛЬ */
 #panel{position:fixed;z-index:40;width:296px;max-width:88vw;max-height:72vh;
@@ -41,11 +49,6 @@ display:flex;align-items:center;justify-content:center;font-size:14px}
 #pbody{overflow-y:auto;padding:8px 10px 14px}
 #pbody::-webkit-scrollbar{width:4px}
 #pbody::-webkit-scrollbar-thumb{background:#2a3a4c;border-radius:4px}
-#overlay-control{margin:2px 0 10px;padding:12px;border-radius:12px;
-background:#0e151d;border:1px solid #17212c}
-#overlay-control button{width:100%;padding:10px;border:0;border-radius:9px;
-background:#1f9d55;color:#fff;font-size:13px;font-weight:700}
-#overlay-status{margin-top:7px;color:#8fa6bd;font-size:11px;text-align:center}
 
 /* СЕКЦИИ */
 .sec{margin-bottom:8px;border-radius:12px;background:#0e151d;border:1px solid #17212c;
@@ -79,6 +82,10 @@ border-radius:50%;background:#2bd46a;box-shadow:0 0 8px rgba(43,212,106,.55)}
 </head>
 <body>
 <canvas id="esp"></canvas>
+<div id="overlay-control">
+  <button type="button" id="overlay-button">Включить поверх приложений</button>
+  <div id="overlay-status"></div>
+</div>
 <div id="logo">PZ</div>
 <div id="panel">
   <div id="phead"><b>PINZONE CHEAT</b><div id="x">✕</div></div>
@@ -138,42 +145,52 @@ const logo=document.getElementById('logo'),
       panel=document.getElementById('panel'),
       pbody=document.getElementById('pbody');
 
+const overlayButton=document.getElementById('overlay-button');
+const overlayStatus=document.getElementById('overlay-status');
+function updateOverlayStatus(){
+  const bridge=window.PinzoneBridge;
+  if(!bridge){
+    overlayButton.textContent='Поверх других приложений';
+    overlayStatus.textContent='Доступно в приложении PINZONE';
+    return;
+  }
+  const enabled=bridge.isOverlayShowing();
+  const permission=bridge.hasOverlayPermission();
+  overlayButton.classList.toggle('active',enabled);
+  overlayButton.textContent=enabled?'Выключить плавающую кнопку':
+    'Включить поверх приложений';
+  overlayStatus.textContent=enabled?'Кнопка работает поверх других приложений':
+    permission?'Нажмите, чтобы включить плавающую кнопку':
+    'Нужно разрешить показ поверх других приложений';
+}
+overlayButton.onclick=()=>{
+  const bridge=window.PinzoneBridge;
+  if(!bridge){
+    overlayStatus.textContent='Функция доступна только в приложении';
+    return;
+  }
+  if(bridge.isOverlayShowing()){
+    bridge.hideLogo();
+    window.setTimeout(updateOverlayStatus,300);
+    return;
+  }
+  if(!bridge.hasOverlayPermission()){
+    overlayStatus.textContent='Откройте настройки и разрешите показ поверх других приложений';
+    bridge.requestOverlayPermission();
+    return;
+  }
+  bridge.showLogo();
+  window.setTimeout(updateOverlayStatus,300);
+};
+window.overlayPermissionReturned=granted=>{
+  overlayStatus.textContent=granted?'Разрешение получено, включаю кнопку':
+    'Разрешение не выдано — нажмите кнопку, чтобы попробовать снова';
+  window.setTimeout(updateOverlayStatus,500);
+};
+updateOverlayStatus();
+
 function build(){
   pbody.innerHTML='';
-  const overlay=document.createElement('div');
-  overlay.id='overlay-control';
-  overlay.innerHTML='<button type="button">Показать поверх приложений</button>'+
-    '<div id="overlay-status"></div>';
-  pbody.appendChild(overlay);
-  const overlayButton=overlay.querySelector('button');
-  const overlayStatus=overlay.querySelector('#overlay-status');
-  function updateOverlayStatus(){
-    const bridge=window.PinzoneBridge;
-    const enabled=!!(bridge&&bridge.isOverlayShowing());
-    overlayButton.textContent=enabled?'Скрыть плавающую кнопку':'Показать поверх приложений';
-    overlayStatus.textContent=enabled?'Кнопка видна во всех приложениях':
-      'Плавающая кнопка PINZONE';
-  }
-  overlayButton.onclick=()=>{
-    const bridge=window.PinzoneBridge;
-    if(!bridge){
-      overlayStatus.textContent='Функция доступна только в приложении';
-      return;
-    }
-    if(bridge.isOverlayShowing()){
-      bridge.hideLogo();
-      window.setTimeout(updateOverlayStatus,300);
-      return;
-    }
-    if(!bridge.hasOverlayPermission()){
-      overlayStatus.textContent='Разрешите показ поверх других приложений';
-      bridge.requestOverlayPermission();
-      return;
-    }
-    bridge.showLogo();
-    window.setTimeout(updateOverlayStatus,300);
-  };
-  updateOverlayStatus();
   SCHEMA.forEach(sec=>{
     const c=CFG[sec.id];
     const box=document.createElement('div');
