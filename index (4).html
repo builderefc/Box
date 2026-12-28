@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>VR Бокс: комната-ринг</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#10204a;color:#f4f7ff;font-family:'Russo One',Impact,sans-serif;touch-action:none}
+canvas{display:block}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:16px 8vw;background:#10204a;border-block:10px solid #e0262f;z-index:2;overflow:auto}
+h1{margin:0;font-size:clamp(28px,7vw,56px);color:#ffd23f;font-weight:400}
+p{margin:0;max-width:60ch;font-family:system-ui,sans-serif;line-height:1.5}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+button{font:inherit;font-size:20px;padding:14px 24px;border:0;border-radius:6px;background:#e0262f;color:#fff}
+button+button{background:#f4f7ff;color:#10204a}
+button:disabled{opacity:.5}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="menu">
+  <h1>Комната — твой ринг</h1>
+  <p>Освободи 2×2 метра и держи кулаки перед камерой. Бей по голове и корпусу. Блок: подними руку перед жёлтой перчаткой бота. Уклон: наклони голову вбок.</p>
+  <div class="row"><button id="vr">Играть в VR-очках</button><button id="flat">Играть без очков</button></div>
+  <p id="status">Не закрывай пальцем заднюю камеру. Нужен яркий свет и интернет.</p>
+</div>
+<script type="module">
+const CDN='https://cdn.jsdelivr.net/npm/';
+const HFOV=66; // угол камеры по горизонтали: поправь, если перчатки не совпадают с руками
+const $=id=>document.getElementById(id);
+let THREE,tracker,renderer,scene,camera,video,bg,hud,hudCtx,audio,stereo=true;
+let vw=1280,vh=720,f=1000,lastVideo=-1,prev=0,quat=null,orient=null;
+let hp=100,round=0,score=0,state='wait',timer=3,bots=[],hands=[],hudText='',flash=0;
+
+$('vr').onclick=()=>start(true);
+$('flat').onclick=()=>start(false);
+
+// камеру просим сразу при открытии, а после отказа снова по кнопке
+let camera$=null;
+function askCamera(){
+  camera$??=(async()=>navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}}))()
+    .catch(e=>{camera$=null;throw e});
+  return camera$;
+}
+askCamera().then(()=>$('status').textContent='Камера готова. Выбери режим.')
+  .catch(()=>$('status').textContent='Нет доступа к камере. Нажми кнопку и разреши, или включи камеру в настройках приложения.');
+
+async function start(vr){
+  stereo=vr; $('vr').disabled=$('flat').disabled=true;
+  const say=t=>$('status').textContent=t;
+  try{
+    audio=new AudioContext();
+    try{await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}catch(e){}
+    try{await navigator.wakeLock.request('screen')}catch(e){}
+    say('Включаю камеру…');
+    video=document.createElement('video'); video.muted=true; video.playsInline=true;
+    video.srcObject=await askCamera();
+    await video.play();
+    say('Загружаю трекинг рук…');
+    THREE=await import(CDN+'three@0.160.0/build/three.module.js');
+    const mp=await import(CDN+'@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const files=await mp.FilesetResolver.forVisionTasks(CDN+'@mediapipe/tasks-vision@0.10.14/wasm');
+    const make=delegate=>mp.HandLandmarker.createFromOptions(files,{
+      baseOptions:{delegate,modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},
+      runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.4,minHandPresenceConfidence:.4,minTrackingConfidence:.4});
+    try{tracker=await make('GPU')}catch(e){tracker=await make('CPU')}
+    init(); $('menu').remove();
+  }catch(e){
+    say('Не запустилось: '+e.message+'. Разреши камеру, проверь интернет и попробуй снова.');
+    $('vr').disabled=$('flat').disabled=false;
+  }
+}
+
+const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.45});
+function mesh(geo,material,parent,x=0,y=0,z=0){const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);parent.add(m);return m}
+const ball=(r,c,p,x,y,z)=>mesh(new THREE.SphereGeometry(r,20,16),mat(c),p,x,y,z);
+const capsule=(r,l,c,p,x,y,z)=>mesh(new THREE.CapsuleGeometry(r,l,6,14),mat(c),p,x,y,z);
+
+function init(){
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+  document.body.appendChild(renderer.domElement);
+  scene=new THREE.Scene(); camera=new THREE.PerspectiveCamera(60,1,.03,30); scene.add(camera);
+  bg=new THREE.VideoTexture(video); bg.colorSpace=THREE.SRGBColorSpace; scene.background=bg;
+  scene.add(new THREE.HemisphereLight(0xffffff,0x334466,2));
+  const sun=new THREE.DirectionalLight(0xffffff,1.5); sun.position.set(1,2,1); scene.add(sun);
+
+  for(let i=0;i<2;i++){
+    const g=new THREE.Group(), side=i?-1:1;
+    ball(.055,0xe0262f,g).scale.set(1,.95,1.2);
+    ball(.026,0xe0262f,g,side*.048,-.012,.012);
+    mesh(new THREE.CylinderGeometry(.038,.042,.055,16),mat(0xf4f7ff),g,0,-.008,.075).rotation.x=Math.PI/2;
+    g.visible=false; camera.add(g);
+    hands.push({g,pos:new THREE.Vector3(),vel:new THREE.Vector3(),raw:new THREE.Vector3(),scale:1,t:-1e9,cool:0});
+  }
+  const c=document.createElement('canvas'); c.width=768; c.height=192; hudCtx=c.getContext('2d');
+  hud=new THREE.CanvasTexture(c); hud.colorSpace=THREE.SRGBColorSpace;
+  mesh(new THREE.PlaneGeometry(.64,.16),new THREE.MeshBasicMaterial({map:hud,transparent:true,depthTest:false}),camera,0,.25,-.9).renderOrder=9;
+
+  addEventListener('deviceorientation',e=>{if(e.alpha!=null)orient=e});
+  addEventListener('resize',resize); video.addEventListener('resize',resize); resize();
+  renderer.setAnimationLoop(loop);
+}
+
+function resize(){
+  renderer.setSize(innerWidth,innerHeight);
+  vw=video.videoWidth; vh=video.videoHeight;
+  const a=(stereo?innerWidth/2:innerWidth)/innerHeight;
+  const sw=vw/vh>a?vh*a:vw, sh=vw/vh>a?vh:vw/a;
+  f=vw/2/Math.tan(HFOV*Math.PI/360);
+  camera.aspect=a; camera.fov=2*Math.atan(sh/2/f)*180/Math.PI; camera.updateProjectionMatrix();
+  bg.repeat.set(sw/vw,sh/vh); bg.offset.set((1-sw/vw)/2,(1-sh/vh)/2);
+}
+
+// Положение ладони в метрах: глубина по видимому размеру ладони
+function measure(lm,world){
+  let sw=0,sp=0;
+  for(const [a,b] of [[0,5],[0,9],[0,17],[5,17]]){
+    sw+=Math.hypot(world[a].x-world[b].x,world[a].y-world[b].y);
+    sp+=Math.hypot((lm[a].x-lm[b].x)*vw,(lm[a].y-lm[b].y)*vh);
+  }
+  const z=Math.min(1,Math.max(.15,f*sw/sp));
+  let u=0,v=0; for(const i of [0,5,9,17]){u+=lm[i].x/4;v+=lm[i].y/4}
+  const p=new THREE.Vector3((u-.5)*vw*z/f,-(v-.5)*vh*z/f,-z);
+  const k=(z+Math.max(0,z-.28)*1.8)/z; // усиление выпада, чтобы доставать до бота
+  return {p:p.multiplyScalar(k),k};
+}
+
+const alpha=(cut,dt)=>1/(1+1/(2*Math.PI*cut*dt));
+function update(h,m,now){
+  const dt=(now-h.t)/1000;
+  if(dt>.25){h.pos.copy(m.p);h.vel.set(0,0,0);h.scale=m.k}
+  else{ // фильтр One Euro: плавно в покое, без задержки при ударе
+    const speed=m.p.clone().sub(h.raw).divideScalar(Math.max(dt,.016));
+    h.vel.lerp(speed,alpha(5,dt));
+    const a=alpha(1.3+7*h.vel.length(),dt);
+    h.pos.x+=(m.p.x-h.pos.x)*a; h.pos.y+=(m.p.y-h.pos.y)*a; h.pos.z+=(m.p.z-h.pos.z)*a*.75;
+    h.scale+=(m.k-h.scale)*a;
+  }
+  h.raw.copy(m.p); h.t=now;
+}
+
+function track(now){
+  if(video.currentTime===lastVideo)return;
+  lastVideo=video.currentTime;
+  const r=tracker.detectForVideo(video,now);
+  const found=r.landmarks.map((lm,i)=>measure(lm,r.worldLandmarks[i]));
+  // каждую найденную руку отдаём той перчатке, что ближе
+  const cost=(m,i)=>now-hands[i].t<400?m.p.distanceTo(hands[i].pos):1+(i?-m.p.x:m.p.x);
+  if(found.length>1){
+    const swap=cost(found[0],1)+cost(found[1],0)<cost(found[0],0)+cost(found[1],1);
+    update(hands[0],found[swap?1:0],now); update(hands[1],found[swap?0:1],now);
+  }else if(found.length){
+    const i=cost(found[0],0)<=cost(found[0],1)?0:1; update(hands[i],found[0],now);
+  }
+}
+
+function sound(freq,len,vol){
+  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+  o.type='triangle'; o.frequency.setValueAtTime(freq,t); o.frequency.exponentialRampToValueAtTime(40,t+len);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+len);
+  o.connect(g).connect(audio.destination); o.start(); o.stop(t+len);
+}
+
+function spawn(angle){
+  const g=new THREE.Group(), color=[0x2457d6,0x1f9d63,0x7a3fc4][round%3], skin=0xd9a077;
+  const head=ball(.13,skin,g,0,-.08,0);
+  for(const x of [-.045,.045])ball(.017,0x10204a,head,x,.015,.118);
+  capsule(.17,.34,color,g,0,-.52,0);
+  for(const x of [-.1,.1])capsule(.075,.62,0x222a3d,g,x,-1.2,0);
+  mesh(new THREE.CircleGeometry(.38,32),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.35}),g,0,-1.59,0).rotation.x=-Math.PI/2;
+  const arms=[-1,1].map(s=>({s,glove:ball(.085,0xffd23f,g,s*.16,-.2,.25),limb:mesh(new THREE.CylinderGeometry(.045,.055,1,10),mat(skin),g)}));
+  const bar=mesh(new THREE.PlaneGeometry(.34,.035),new THREE.MeshBasicMaterial({color:0xe0262f}),g,0,.15,0);
+  scene.add(g);
+  const max=60+round*15;
+  bots.push({g,head,arms,bar,angle,dist:3,hp:max,max,t:1.5+Math.random()*1.5,attack:null,hurt:0,dead:0});
+}
+
+function botStep(b,dt,roll){
+  b.hurt=Math.max(0,b.hurt-dt);
+  if(b.dead){b.dead+=dt; b.g.rotation.x=-Math.min(1.5,b.dead*3); b.g.position.y=-Math.min(1.4,b.dead*1.6); return}
+  b.dist=Math.max(1.15,b.dist-dt*.7);
+  b.g.position.set(Math.sin(b.angle)*b.dist,0,-Math.cos(b.angle)*b.dist);
+  b.g.lookAt(0,0,0);
+  b.head.position.z=-b.hurt*.45;
+  if(b.dist<=1.16)b.t-=dt;
+  if(b.t<=0&&!b.attack){b.attack={arm:b.arms[Math.random()*2|0],time:0}}
+  const a=b.attack, wind=Math.max(.4,.85-round*.06);
+  for(const arm of b.arms){
+    const s=arm.s, goal=new THREE.Vector3(s*.15,-.2+Math.sin(prev/250+s)*.015,.26);
+    let color=0xc4212a;
+    if(a&&a.arm===arm){
+      if(a.time<wind){goal.set(s*.32,-.12,.02);color=0xffd23f}
+      else goal.set(s*.03,-.04,b.dist-.3);
+    }
+    arm.glove.material.color.set(color);
+    arm.glove.position.lerp(goal,Math.min(1,dt*18));
+    const from=new THREE.Vector3(s*.19,-.32,0), d=arm.glove.position.clone().sub(from);
+    arm.limb.position.copy(from).addScaledVector(d,.5);
+    arm.limb.scale.y=d.length();
+    arm.limb.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+  }
+  if(a){
+    a.time+=dt;
+    if(a.time>wind+.16){
+      const dir=b.g.localToWorld(new THREE.Vector3(0,-.1,0)).normalize();
+      const block=hands.some(h=>h.g.visible&&-h.pos.z<.95&&camera.localToWorld(h.pos.clone()).angleTo(dir)<.42);
+      if(Math.abs(roll)>.28){score+=20}
+      else if(block){sound(600,.08,.3);score+=10}
+      else{hp-=8+round*2;flash=.3;sound(110,.3,.8);navigator.vibrate?.(150)}
+      b.attack=null; b.t=Math.max(.6,2.4-round*.2)+Math.random();
+    }
+  }
+}
+
+function punches(now){
+  for(const h of hands){
+    const speed=h.vel.length();
+    if(!h.g.visible||speed<1.1||now<h.cool||now-h.t>100)continue;
+    const p=camera.localToWorld(h.g.position.clone());
+    for(const b of bots){
+      if(b.dead)continue;
+      const local=b.g.worldToLocal(p.clone());
+      const head=local.distanceTo(new THREE.Vector3(0,-.08,0))<.22;
+      const body=Math.hypot(local.x,local.z)<.27&&local.y<-.25&&local.y>-.85;
+      if(!head&&!body)continue;
+      const dmg=Math.min(30,6+speed*4)*(head?1.5:1);
+      b.hp-=dmg; b.hurt=.25; score+=Math.round(dmg); h.cool=now+350;
+      if(!b.attack)b.t=Math.max(b.t,.5);
+      sound(head?220:150,.18,.9); navigator.vibrate?.(35);
+      if(b.hp<=0){b.dead=.001;b.bar.visible=false;sound(400,.5,.6)}
+      b.bar.scale.x=Math.max(0,b.hp/b.max);
+      break;
+    }
+  }
+}
+
+function game(dt,now,roll){
+  const fwd=camera.getWorldDirection(new THREE.Vector3()), yaw=Math.atan2(fwd.x,-fwd.z);
+  let msg='';
+  if(state==='wait'){
+    if(hands.some(h=>h.g.visible))timer-=dt;
+    msg=timer>2.9?'Подними кулаки':'Раунд '+(round+1)+' через '+Math.ceil(timer);
+    if(timer<=0){
+      bots.forEach(b=>scene.remove(b.g)); bots=[]; round++; state='fight';
+      const n=Math.min(3,1+(round-1>>1));
+      for(let i=0;i<n;i++)spawn(yaw+(i-(n-1)/2)*.65);
+      sound(880,.6,.5);
+    }
+  }else if(state==='fight'){
+    bots.forEach(b=>botStep(b,dt,roll)); punches(now);
+    const alive=bots.filter(b=>!b.dead);
+    if(hp<=0){state='over';timer=6}
+    else if(!alive.length){state='wait';timer=4;hp=Math.min(100,hp+35)}
+    else{
+      const off=Math.atan2(Math.sin(alive[0].angle-yaw),Math.cos(alive[0].angle-yaw));
+      if(Math.abs(off)>.6)msg=off<0?'← Бот слева':'Бот справа →';
+    }
+  }else{
+    timer-=dt; msg='Нокаут! Очки: '+score;
+    bots.forEach(b=>b.g.visible=false);
+    if(timer<=0){hp=100;round=0;score=0;state='wait';timer=3}
+  }
+  const text=msg+'|'+Math.max(0,hp)+'|'+score+'|'+(flash>0);
+  if(text!==hudText){
+    hudText=text; const c=hudCtx; c.clearRect(0,0,768,192);
+    c.fillStyle='#10204acc'; c.fillRect(144,8,480,58);
+    c.fillStyle=flash>0?'#fff':'#e0262f'; c.fillRect(156,20,Math.max(0,hp)*3,34);
+    c.font="40px 'Russo One',Impact"; c.textAlign='right'; c.fillStyle='#ffd23f'; c.fillText(score,608,52);
+    c.textAlign='center'; c.lineWidth=8; c.strokeStyle='#10204a'; c.font="56px 'Russo One',Impact";
+    c.strokeText(msg,384,140); c.fillStyle='#fff'; c.fillText(msg,384,140);
+    hud.needsUpdate=true;
+  }
+}
+
+function headPose(){
+  if(!orient)return;
+  const d=Math.PI/180;
+  quat??=new THREE.Quaternion();
+  quat.setFromEuler(new THREE.Euler(orient.beta*d,orient.alpha*d,-orient.gamma*d,'YXZ'));
+  quat.multiply(new THREE.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2));
+  quat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-(screen.orientation?.angle||0)*d));
+  camera.quaternion.slerp(quat,.7);
+}
+
+function loop(now){
+  const dt=Math.min(.05,(now-prev)/1000||.016); prev=now;
+  headPose(); camera.updateMatrixWorld();
+  track(performance.now());
+  const t=performance.now();
+  for(const h of hands){
+    const age=t-h.t;
+    h.g.visible=age<250;
+    // предсказание между кадрами камеры
+    h.g.position.copy(h.pos).addScaledVector(h.vel,Math.min(age,45)/1000);
+    h.g.scale.setScalar(h.scale);
+  }
+  flash-=dt;
+  const roll=Math.asin(Math.max(-1,Math.min(1,new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion).y)));
+  game(dt,t,roll);
+  const W=innerWidth,H=innerHeight;
+  if(!stereo){renderer.render(scene,camera);return}
+  renderer.setScissorTest(true);
+  for(const eye of [0,1]){
+    renderer.setViewport(eye*W/2,0,W/2,H); renderer.setScissor(eye*W/2,0,W/2,H);
+    camera.view=null;
+    const right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion).multiplyScalar(eye?.032:-.032);
+    camera.position.copy(right); camera.updateMatrixWorld();
+    renderer.render(scene,camera);
+  }
+  camera.position.set(0,0,0); camera.updateMatrixWorld();
+}
+</script>
+</body>
+</html>
