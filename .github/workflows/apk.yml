@@ -1,48 +1,37 @@
-name: Build Android APK
+name: Build Kruto APK
 
 on:
-  workflow_dispatch: # Запуск вручную по кнопке
   push:
-    branches: [ main, master ]
+    branches: [ "main", "master" ]
+  workflow_dispatch: # Позволяет запускать сборку вручную из вкладки Actions
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Скачать код
+      - name: Скачивание кода
         uses: actions/checkout@v4
 
-      - name: Установить Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Установить Java
+      - name: Настройка Java (JDK 17)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Собрать Android-проект через Capacitor
-        run: |
-          npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "VR Boxing" "com.vrbox.ring" --web-dir=www
-          npx cap add android
+      - name: Выдача прав на запуск Gradle
+        run: chmod +x ./gradlew
 
-      - name: Добавить права на камеру и интернет
-        run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's/<application/<uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-feature android:name="android.hardware.camera" \/>\n    <application/' $MANIFEST
+      - name: Сборка Debug APK
+        run: ./gradlew assembleDebug
 
-      - name: Скомпилировать APK
+      - name: Переименование файла в kruto.apk
         run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          mv "$APK_PATH" app/build/outputs/apk/debug/kruto.apk
 
-      - name: Загрузить готовый APK
+      - name: Загрузка готового APK
         uses: actions/upload-artifact@v4
         with:
-          name: vr-boxing-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: kruto-apk
+          path: app/build/outputs/apk/debug/kruto.apk
