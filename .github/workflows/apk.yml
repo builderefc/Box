@@ -1,4 +1,4 @@
-name: Build Kruto APK
+name: Build Kruto HTML to APK
 
 on:
   push:
@@ -10,8 +10,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Скачивание кода
+      - name: Скачивание вашего кода
         uses: actions/checkout@v4
+
+      - name: Настройка Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
 
       - name: Настройка Java (JDK 17)
         uses: actions/setup-java@v4
@@ -19,25 +24,27 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Поиск проекта и сборка APK
+      - name: Подготовка веб-файлов и установка Capacitor
         run: |
-          GRADLEW_PATH=$(find . -maxdepth 3 -name "gradlew" | head -n 1)
-          if [ -z "$GRADLEW_PATH" ]; then
-            echo "ОШИБКА: Файл gradlew не найден в репозитории!"
-            ls -la
-            exit 1
-          fi
-          PROJECT_DIR=$(dirname "$GRADLEW_PATH")
-          echo "Найдена папка проекта: $PROJECT_DIR"
-          cd "$PROJECT_DIR"
+          mkdir -p www
+          # Копируем index.html и другие возможные ресурсы (css, js, картинки) в папку www
+          find . -maxdepth 1 ! -name '.' ! -name '.git' ! -name '.github' ! -name 'www' ! -name 'README.md' -exec cp -r {} www/ \;
+          
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "kruto" "com.kruto.app" --web-dir=www
+          npx cap add android
+
+      - name: Сборка APK
+        run: |
+          cd android
           chmod +x ./gradlew
           ./gradlew assembleDebug
 
-      - name: Подготовка kruto.apk
+      - name: Переименование и подготовка kruto.apk
         run: |
-          APK_PATH=$(find . -name "*.apk" | head -n 1)
           mkdir -p output
-          cp "$APK_PATH" output/kruto.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk output/kruto.apk
 
       - name: Загрузка готового APK
         uses: actions/upload-artifact@v4
