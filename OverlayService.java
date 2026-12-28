@@ -6,21 +6,28 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 import android.widget.TextView;
 
 public class OverlayService extends Service {
   private static volatile boolean showing;
   private View view;
+  private WebView menuView;
   private WindowManager wm;
   private WindowManager.LayoutParams lp;
 
@@ -102,9 +109,7 @@ public class OverlayService extends Service {
             return true;
           case MotionEvent.ACTION_UP:
             if (!moved) {
-              Intent launch = new Intent(OverlayService.this, MainActivity.class)
-                  .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-              startActivity(launch);
+              showMenu();
             }
             return true;
           default:
@@ -116,6 +121,50 @@ public class OverlayService extends Service {
     view = button;
     wm.addView(view, lp);
     showing = true;
+  }
+
+  private void showMenu() {
+    if (menuView != null || view == null) return;
+
+    WebView webView = new WebView(this);
+    webView.setBackgroundColor(Color.TRANSPARENT);
+    webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    WebSettings settings = webView.getSettings();
+    settings.setJavaScriptEnabled(true);
+    settings.setDomStorageEnabled(true);
+    webView.addJavascriptInterface(new MenuBridge(), "OverlayBridge");
+
+    WindowManager.LayoutParams menuParams = new WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.MATCH_PARENT,
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            : WindowManager.LayoutParams.TYPE_PHONE,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT);
+    menuParams.gravity = Gravity.TOP | Gravity.START;
+
+    menuView = webView;
+    view.setVisibility(View.GONE);
+    wm.addView(menuView, menuParams);
+    webView.loadUrl("file:///android_asset/public/index.html?floating=1");
+  }
+
+  private void hideMenu() {
+    if (menuView == null) return;
+    WebView webView = menuView;
+    menuView = null;
+    wm.removeView(webView);
+    webView.removeJavascriptInterface("OverlayBridge");
+    webView.destroy();
+    if (view != null) view.setVisibility(View.VISIBLE);
+  }
+
+  private class MenuBridge {
+    @JavascriptInterface public void closeMenu() {
+      new Handler(Looper.getMainLooper()).post(() -> hideMenu());
+    }
   }
 
   private Notification notification() {
@@ -141,6 +190,7 @@ public class OverlayService extends Service {
   }
 
   private void off() {
+    hideMenu();
     if (view != null) {
       wm.removeView(view);
       view = null;
@@ -151,6 +201,7 @@ public class OverlayService extends Service {
   }
 
   @Override public void onDestroy() {
+    hideMenu();
     if (view != null) {
       wm.removeView(view);
       view = null;
