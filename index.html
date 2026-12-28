@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ru">
-<head <link rel="manifest" href="manifest.json">
+<head>
+<link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/pz-192.png">
 <link rel="apple-touch-icon" href="icons/pz-512.png">
 <meta name="theme-color" content="#000000">
@@ -40,6 +41,11 @@ display:flex;align-items:center;justify-content:center;font-size:14px}
 #pbody{overflow-y:auto;padding:8px 10px 14px}
 #pbody::-webkit-scrollbar{width:4px}
 #pbody::-webkit-scrollbar-thumb{background:#2a3a4c;border-radius:4px}
+#overlay-control{margin:2px 0 10px;padding:12px;border-radius:12px;
+background:#0e151d;border:1px solid #17212c}
+#overlay-control button{width:100%;padding:10px;border:0;border-radius:9px;
+background:#1f9d55;color:#fff;font-size:13px;font-weight:700}
+#overlay-status{margin-top:7px;color:#8fa6bd;font-size:11px;text-align:center}
 
 /* СЕКЦИИ */
 .sec{margin-bottom:8px;border-radius:12px;background:#0e151d;border:1px solid #17212c;
@@ -134,6 +140,40 @@ const logo=document.getElementById('logo'),
 
 function build(){
   pbody.innerHTML='';
+  const overlay=document.createElement('div');
+  overlay.id='overlay-control';
+  overlay.innerHTML='<button type="button">Показать поверх приложений</button>'+
+    '<div id="overlay-status"></div>';
+  pbody.appendChild(overlay);
+  const overlayButton=overlay.querySelector('button');
+  const overlayStatus=overlay.querySelector('#overlay-status');
+  function updateOverlayStatus(){
+    const bridge=window.PinzoneBridge;
+    const enabled=!!(bridge&&bridge.isOverlayShowing());
+    overlayButton.textContent=enabled?'Скрыть плавающую кнопку':'Показать поверх приложений';
+    overlayStatus.textContent=enabled?'Кнопка видна во всех приложениях':
+      'Плавающая кнопка PINZONE';
+  }
+  overlayButton.onclick=()=>{
+    const bridge=window.PinzoneBridge;
+    if(!bridge){
+      overlayStatus.textContent='Функция доступна только в приложении';
+      return;
+    }
+    if(bridge.isOverlayShowing()){
+      bridge.hideLogo();
+      window.setTimeout(updateOverlayStatus,300);
+      return;
+    }
+    if(!bridge.hasOverlayPermission()){
+      overlayStatus.textContent='Разрешите показ поверх других приложений';
+      bridge.requestOverlayPermission();
+      return;
+    }
+    bridge.showLogo();
+    window.setTimeout(updateOverlayStatus,300);
+  };
+  updateOverlayStatus();
   SCHEMA.forEach(sec=>{
     const c=CFG[sec.id];
     const box=document.createElement('div');

@@ -1,26 +1,51 @@
-public class MainActivity extends AppCompatActivity {
-  WebView web;
-  @Override protected void onCreate(Bundle b) {
-    super.onCreate(b);
-    web = new WebView(this);
-    setContentView(web);
-    web.getSettings().setJavaScriptEnabled(true);
-    web.getSettings().setDomStorageEnabled(true);
-    web.addJavascriptInterface(new Bridge(), "PinzoneBridge");
-    web.loadUrl("file:///android_asset/www/index.html");
+package com.builderefc.box;
+
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+  @Override public void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    getBridge().getWebView().addJavascriptInterface(new Bridge(), "PinzoneBridge");
   }
+
   class Bridge {
     @JavascriptInterface public boolean hasOverlayPermission() {
-      return Settings.canDrawOverlays(MainActivity.this);
+      return Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+          || Settings.canDrawOverlays(MainActivity.this);
     }
+
     @JavascriptInterface public void requestOverlayPermission() {
-      startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-          Uri.parse("package:" + getPackageName())));
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+          && !Settings.canDrawOverlays(MainActivity.this)) {
+        runOnUiThread(() -> startActivity(new Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:" + getPackageName()))));
+      }
     }
+
+    @JavascriptInterface public boolean isOverlayShowing() {
+      return OverlayService.isShowing();
+    }
+
     @JavascriptInterface public void showLogo() {
-      Intent i = new Intent(MainActivity.this, OverlayService.class).setAction("SHOW");
-      if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+      if (!hasOverlayPermission()) {
+        requestOverlayPermission();
+        return;
+      }
+      Intent intent = new Intent(MainActivity.this, OverlayService.class).setAction("SHOW");
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        startForegroundService(intent);
+      } else {
+        startService(intent);
+      }
     }
+
     @JavascriptInterface public void hideLogo() {
       startService(new Intent(MainActivity.this, OverlayService.class).setAction("HIDE"));
     }

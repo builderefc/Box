@@ -33,39 +33,42 @@ jobs:
           npx cap init "Box" "com.builderefc.box" --web-dir www
           npx cap add android
 
-      - name: Add Overlay Permission and Request Logic
+      - name: Add Floating Overlay Service
         run: |
-          # 1. Добавляем право SYSTEM_ALERT_WINDOW в сгенерированный AndroidManifest.xml
-          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" \/>/' android/app/src/main/AndroidManifest.xml
+          JAVA_DIR=android/app/src/main/java/com/builderefc/box
+          mkdir -p "$JAVA_DIR"
+          cp MainActivity.java OverlayService.java "$JAVA_DIR/"
+          python3 - <<'PY'
+          from pathlib import Path
 
-          # 2. Добавляем код запроса разрешения в MainActivity при запуске приложения
-          MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
-          cat << 'EOF' > "$MAIN_ACT"
-          package com.builderefc.box;
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          if "<application" not in text or "</application>" not in text:
+              raise SystemExit("AndroidManifest.xml is missing the application element")
+          text = text.replace(
+              "<application",
+              """    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
-          import android.content.Intent;
-          import android.net.Uri;
-          import android.os.Build;
-          import android.os.Bundle;
-          import android.provider.Settings;
-          import com.getcapacitor.BridgeActivity;
-
-          public class MainActivity extends BridgeActivity {
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                      if (!Settings.canDrawOverlays(this)) {
-                          Intent intent = new Intent(
-                              Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                              Uri.parse("package:" + getPackageName())
-                          );
-                          startActivity(intent);
-                      }
-                  }
-              }
-          }
-          EOF
+              <application""",
+              1,
+          )
+          text = text.replace(
+              "</application>",
+              """        <service
+                      android:name="com.builderefc.box.OverlayService"
+                      android:exported="false"
+                      android:foregroundServiceType="specialUse">
+                  <property
+                      android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                      android:value="Displaying a user-controlled floating button overlay" />
+              </service>
+              </application>""",
+              1,
+          )
+          manifest.write_text(text)
+          PY
 
       - name: Build Debug APK
         run: |
