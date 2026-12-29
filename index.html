@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ru">
-<head <link rel="manifest" href="manifest.json">
+<head>
+<link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/pz-192.png">
 <link rel="apple-touch-icon" href="icons/pz-512.png">
 <meta name="theme-color" content="#000000">
@@ -24,6 +25,16 @@ user-select:none;touch-action:none}
 border:1px solid rgba(43,212,106,.5);animation:pl 2s infinite}
 @keyframes pl{0%{transform:scale(1);opacity:.75}70%{transform:scale(1.28);opacity:0}100%{opacity:0}}
 #logo.act{box-shadow:0 0 0 3px rgba(43,212,106,.4),0 6px 22px rgba(0,0,0,.6)}
+#overlay-control{position:fixed;z-index:60;top:12px;left:50%;transform:translateX(-50%);
+display:flex;flex-direction:column;gap:4px;width:min(290px,calc(100vw - 24px))}
+#overlay-control button{padding:10px 12px;border:1px solid rgba(255,255,255,.16);
+border-radius:10px;background:#1f9d55;color:#fff;font-size:13px;font-weight:700;
+box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#overlay-control button.active{background:#243443}
+#overlay-status{color:#dbe7f3;font-size:10px;text-align:center;
+text-shadow:0 1px 3px #000}
+body.floating-panel #esp,body.floating-panel #overlay-control,
+body.floating-panel #logo{display:none}
 
 /* ПАНЕЛЬ */
 #panel{position:fixed;z-index:40;width:296px;max-width:88vw;max-height:72vh;
@@ -32,6 +43,10 @@ border-radius:16px;overflow:hidden;display:flex;flex-direction:column;color:#dbe
 box-shadow:0 18px 46px rgba(0,0,0,.7);transform:scale(.86);opacity:0;
 pointer-events:none;transition:.16s ease;transform-origin:right center}
 #panel.on{transform:scale(1);opacity:1;pointer-events:auto}
+body.floating-panel #panel{left:50%;top:65%;width:296px;max-width:88vw;
+max-height:72vh;transform:translate(-50%,-50%) scale(.86);
+transform-origin:center}
+body.floating-panel #panel.on{transform:translate(-50%,-50%) scale(1)}
 #phead{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;
 background:linear-gradient(90deg,#0f2b1b,#111a24);border-bottom:1px solid #1f2a37}
 #phead b{font-size:13px;color:#2bd46a;letter-spacing:1px}
@@ -73,6 +88,10 @@ border-radius:50%;background:#2bd46a;box-shadow:0 0 8px rgba(43,212,106,.55)}
 </head>
 <body>
 <canvas id="esp"></canvas>
+<div id="overlay-control">
+  <button type="button" id="overlay-button">Включить поверх приложений</button>
+  <div id="overlay-status"></div>
+</div>
 <div id="logo">PZ</div>
 <div id="panel">
   <div id="phead"><b>PINZONE CHEAT</b><div id="x">✕</div></div>
@@ -131,6 +150,55 @@ function save(){localStorage.setItem('pzcfg',JSON.stringify(CFG))}
 const logo=document.getElementById('logo'),
       panel=document.getElementById('panel'),
       pbody=document.getElementById('pbody');
+const floatingPanel=new URLSearchParams(location.search).get('floating')==='1';
+if(floatingPanel){
+  document.body.classList.add('floating-panel');
+  panel.classList.add('on');
+}
+
+const overlayButton=document.getElementById('overlay-button');
+const overlayStatus=document.getElementById('overlay-status');
+function updateOverlayStatus(){
+  const bridge=window.PinzoneBridge;
+  if(!bridge){
+    overlayButton.textContent='Поверх других приложений';
+    overlayStatus.textContent='Доступно в приложении PINZONE';
+    return;
+  }
+  const enabled=bridge.isOverlayShowing();
+  const permission=bridge.hasOverlayPermission();
+  overlayButton.classList.toggle('active',enabled);
+  overlayButton.textContent=enabled?'Выключить плавающую кнопку':
+    'Включить поверх приложений';
+  overlayStatus.textContent=enabled?'Кнопка работает поверх других приложений':
+    permission?'Нажмите, чтобы включить плавающую кнопку':
+    'Нужно разрешить показ поверх других приложений';
+}
+overlayButton.onclick=()=>{
+  const bridge=window.PinzoneBridge;
+  if(!bridge){
+    overlayStatus.textContent='Функция доступна только в приложении';
+    return;
+  }
+  if(bridge.isOverlayShowing()){
+    bridge.hideLogo();
+    window.setTimeout(updateOverlayStatus,300);
+    return;
+  }
+  if(!bridge.hasOverlayPermission()){
+    overlayStatus.textContent='Откройте настройки и разрешите показ поверх других приложений';
+    bridge.requestOverlayPermission();
+    return;
+  }
+  bridge.showLogo();
+  window.setTimeout(updateOverlayStatus,300);
+};
+window.overlayPermissionReturned=granted=>{
+  overlayStatus.textContent=granted?'Разрешение получено, включаю кнопку':
+    'Разрешение не выдано — нажмите кнопку, чтобы попробовать снова';
+  window.setTimeout(updateOverlayStatus,500);
+};
+updateOverlayStatus();
 
 function build(){
   pbody.innerHTML='';
@@ -207,7 +275,14 @@ function toggle(){
   logo.classList.toggle('act',on);
   if(on)place();
 }
-document.getElementById('x').onclick=()=>{panel.classList.remove('on');logo.classList.remove('act')};
+document.getElementById('x').onclick=()=>{
+  if(floatingPanel&&window.OverlayBridge){
+    window.OverlayBridge.closeMenu();
+    return;
+  }
+  panel.classList.remove('on');
+  logo.classList.remove('act');
+};
 
 function place(){
   const r=logo.getBoundingClientRect();
